@@ -47,6 +47,36 @@ public static class WolverineEntityCoreExtensions
         return addDbContextWithWolverineIntegration<T>(services, configure, wolverineDatabaseSchema);
     }
 
+	/// <summary>
+	/// </summary>
+	/// <param name="services"></param>
+	/// <param name="configure"></param>
+	/// <param name="wolverineDatabaseSchema"></param>
+	/// <typeparam name="TContextService"></typeparam>
+	/// <typeparam name="TContextImplementation"></typeparam>
+	/// <returns></returns>
+	public static IServiceCollection AddDbContextWithWolverineIntegration<TContextService, TContextImplementation>(this IServiceCollection services, Action<DbContextOptionsBuilder> configure, string? wolverineDatabaseSchema = null)
+        where TContextImplementation : DbContext, TContextService
+		where TContextService : class
+    {
+        return addDbContextWithWolverineIntegration<TContextService, TContextImplementation>(services, (_, b) => configure(b), wolverineDatabaseSchema);
+    }
+
+	/// <summary>
+	/// </summary>
+	/// <param name="services"></param>
+	/// <param name="configure"></param>
+	/// <param name="wolverineDatabaseSchema"></param>
+	/// <typeparam name="TContextService"></typeparam>
+	/// <typeparam name="TContextImplementation"></typeparam>
+	/// <returns></returns>
+	public static IServiceCollection AddDbContextWithWolverineIntegration<TContextService, TContextImplementation>(this IServiceCollection services, Action<IServiceProvider, DbContextOptionsBuilder> configure, string? wolverineDatabaseSchema = null)
+        where TContextImplementation : DbContext, TContextService
+		where TContextService : class
+    {
+        return addDbContextWithWolverineIntegration<TContextService, TContextImplementation>(services, configure, wolverineDatabaseSchema);
+    }
+
     /// <summary>
     /// Register a DbContext type that should use the separately configured Wolverine managed multi-tenancy
     /// for separate databases per tenant
@@ -160,6 +190,26 @@ public static class WolverineEntityCoreExtensions
         services.TryAddSingleton<IDbContextOutboxFactory, DbContextOutboxFactory>();
         
         services.AddDbContext<T>((s, b) =>
+        {
+            configure(s, b);
+            b.ReplaceService<IModelCustomizer, WolverineModelCustomizer>();
+        }, ServiceLifetime.Scoped, ServiceLifetime.Singleton);
+
+        services.TryAddSingleton<IWolverineExtension, EntityFrameworkCoreBackedPersistence>();
+        
+        services.TryAddScoped(typeof(IDbContextOutbox<>), typeof(DbContextOutbox<>));
+        services.TryAddScoped<IDbContextOutbox, DbContextOutbox>();
+
+        return services;
+    }
+
+    private static IServiceCollection addDbContextWithWolverineIntegration<TContextService, TContextImplementation>(IServiceCollection services, Action<IServiceProvider, DbContextOptionsBuilder> configure, string? wolverineDatabaseSchema = null)
+        where TContextImplementation : DbContext, TContextService
+		where TContextService : class
+    {
+        services.TryAddSingleton<IDbContextOutboxFactory, DbContextOutboxFactory>();
+        
+        services.AddDbContext<TContextService, TContextImplementation>((s, b) =>
         {
             configure(s, b);
             b.ReplaceService<IModelCustomizer, WolverineModelCustomizer>();
