@@ -2,7 +2,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace PersistenceTests;
 
-public class SampleDbContext : DbContext
+public interface ISampleDbContext1
+{
+    DbSet<Item> Items { get; set; }
+}
+
+public interface ISampleDbContext2
+{
+    DbSet<Item> Items { get; set; }
+}
+
+public class SampleDbContext : DbContext, ISampleDbContext1, ISampleDbContext2
 {
     public SampleDbContext(DbContextOptions<SampleDbContext> options) : base(options)
     {

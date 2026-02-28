@@ -1,12 +1,12 @@
 using IntegrationTests;
 using JasperFx;
+using JasperFx.Resources;
 using Marten;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
-using JasperFx.Resources;
 using Shouldly;
 using Wolverine;
 using Wolverine.EntityFrameworkCore;
@@ -35,10 +35,12 @@ public class application_of_transaction_middleware : IAsyncLifetime
             opts.Durability.DurabilityAgentEnabled = false;
 
             opts.Services.AddMarten(Servers.PostgresConnectionString);
-            opts.Services.AddDbContextWithWolverineIntegration<SampleDbContext>(x =>
+            opts.Services.AddDbContextWithWolverineIntegration<ISampleDbContext1, SampleDbContext>(x =>
                 x.UseSqlServer(Servers.SqlServerConnectionString));
 
-            opts.PersistMessagesWithSqlServer(Servers.SqlServerConnectionString, role:MessageStoreRole.Ancillary);
+            opts.Services.AddScoped<ISampleDbContext2, SampleDbContext>();
+
+            opts.PersistMessagesWithSqlServer(Servers.SqlServerConnectionString, role: MessageStoreRole.Ancillary);
             opts.PersistMessagesWithPostgresql(Servers.PostgresConnectionString);
 
             opts.Policies.AutoApplyTransactions();
@@ -48,16 +50,16 @@ public class application_of_transaction_middleware : IAsyncLifetime
             opts.Services.AddResourceSetupOnStartup();
         }).StartAsync();
 
-        theHandlers = _host.Services.GetRequiredService<IWolverineRuntime>().ShouldBeOfType<WolverineRuntime>()
+        this.theHandlers = this._host.Services.GetRequiredService<IWolverineRuntime>().ShouldBeOfType<WolverineRuntime>()
             .Handlers;
 
-        theContainer = _host.Services.GetRequiredService<IServiceContainer>();
+        this.theContainer = this._host.Services.GetRequiredService<IServiceContainer>();
     }
 
     public async Task DisposeAsync()
     {
-        await _host.StopAsync();
-        _host.Dispose();
+        await this._host.StopAsync();
+        this._host.Dispose();
     }
 
     [Theory]
@@ -65,13 +67,15 @@ public class application_of_transaction_middleware : IAsyncLifetime
     [InlineData(typeof(T2), false)]
     [InlineData(typeof(T3), true)]
     [InlineData(typeof(T4), false)]
-    [InlineData(typeof(T5), true)]
+    [InlineData(typeof(T5), false)]
+    [InlineData(typeof(T6), false)]
+    [InlineData(typeof(T7), true)]
     public void marten_document_session_matching(Type messageType, bool expected)
     {
-        var provider = new MartenPersistenceFrameProvider();
-        var chain = theHandlers.ChainFor(messageType);
+        MartenPersistenceFrameProvider provider = new MartenPersistenceFrameProvider();
+        var chain = this.theHandlers.ChainFor(messageType);
 
-        provider.CanApply(chain, theContainer).ShouldBe(expected);
+        provider.CanApply(chain, this.theContainer).ShouldBe(expected);
     }
 
     [Theory]
@@ -79,28 +83,30 @@ public class application_of_transaction_middleware : IAsyncLifetime
     [InlineData(typeof(T2), false)]
     [InlineData(typeof(T3), false)]
     [InlineData(typeof(T4), true)]
-    [InlineData(typeof(T5), false)]
+    [InlineData(typeof(T5), true)]
+    [InlineData(typeof(T6), true)]
+    [InlineData(typeof(T7), false)]
     public void dbcontext_matching(Type messageType, bool expected)
     {
-        var provider = new EFCorePersistenceFrameProvider();
-        var chain = theHandlers.ChainFor(messageType);
+        EFCorePersistenceFrameProvider provider = new EFCorePersistenceFrameProvider();
+        var chain = this.theHandlers.ChainFor(messageType);
 
         chain.ShouldNotBeNull();
 
-        provider.CanApply(chain, theContainer).ShouldBe(expected);
+        provider.CanApply(chain, this.theContainer).ShouldBe(expected);
     }
 }
 
-public class T5Handler
+public class T7Handler
 {
     private readonly ISomeService _service;
 
-    public T5Handler(ISomeService service)
+    public T7Handler(ISomeService service)
     {
-        _service = service;
+        this._service = service;
     }
 
-    public void Handle(T5 message)
+    public void Handle(T7 message)
     {
     }
 }
@@ -131,6 +137,14 @@ public static class TransactionHandler
     public static void Handle(T4 t, SampleDbContext context)
     {
     }
+
+    public static void Handle(T5 t, ISampleDbContext1 context)
+    {
+    }
+
+    public static void Handle(T6 t, ISampleDbContext1 context1, ISampleDbContext2 context2)
+    {
+    }
 }
 
 public record T1;
@@ -142,3 +156,7 @@ public record T3;
 public record T4;
 
 public record T5;
+
+public record T6;
+
+public record T7;
