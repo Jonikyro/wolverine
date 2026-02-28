@@ -228,7 +228,7 @@ internal class EFCorePersistenceFrameProvider : IPersistenceFrameProvider
         }
 
         var serviceDependencies = chain.ServiceDependencies(container, Type.EmptyTypes).ToArray();
-        return serviceDependencies.Any(x => ResolveToDbContextType(x, container) is not null);
+        return serviceDependencies.Any(x => TryResolveToDbContextType(x, container) is not null);
     }
 
     internal Type? TryDetermineDbContextType(Type entityType, IServiceContainer container)
@@ -301,7 +301,7 @@ internal class EFCorePersistenceFrameProvider : IPersistenceFrameProvider
         return contextType;
     }
 
-    internal Type? ResolveToDbContextType(Type serviceType, IServiceContainer container)
+    internal Type? TryResolveToDbContextType(Type serviceType, IServiceContainer container)
     {
         if (serviceType.CanBeCastTo<DbContext>())
         {
@@ -335,7 +335,7 @@ internal class EFCorePersistenceFrameProvider : IPersistenceFrameProvider
         }
 // START HERE. Look for any IStorageAction<T>, and use the T
         var contextTypes = chain.ServiceDependencies(container, Type.EmptyTypes)
-            .Select(x => ResolveToDbContextType(x, container))
+            .Select(x => TryResolveToDbContextType(x, container))
             .Where(x => x != null)
             .Cast<Type>()
             .Distinct()
