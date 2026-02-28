@@ -228,7 +228,7 @@ internal class EFCorePersistenceFrameProvider : IPersistenceFrameProvider
         }
 
         var serviceDependencies = chain.ServiceDependencies(container, Type.EmptyTypes).ToArray();
-        return serviceDependencies.Any(x => x.CanBeCastTo<DbContext>());
+        return serviceDependencies.Any(x => ResolveToDbContextType(x, container) is not null);
     }
 
     internal Type? TryDetermineDbContextType(Type entityType, IServiceContainer container)
@@ -301,6 +301,32 @@ internal class EFCorePersistenceFrameProvider : IPersistenceFrameProvider
         return contextType;
     }
 
+    internal Type? ResolveToDbContextType(Type serviceType, IServiceContainer container)
+    {
+        if (serviceType.CanBeCastTo<DbContext>())
+        {
+            return serviceType;
+        }
+
+		if (_dbContextTypes.TryFind(serviceType, out var dbContextType))
+		{
+			return dbContextType;
+        }
+
+        var descriptors = container.FindMatchingServices(type => type == serviceType);
+
+        foreach (var descriptor in descriptors)
+        {
+            if (descriptor.ImplementationType is not null && descriptor.ImplementationType.CanBeCastTo<DbContext>())
+            {
+				_dbContextTypes = _dbContextTypes.AddOrUpdate(serviceType, descriptor.ImplementationType);
+				return descriptor.ImplementationType;
+            }
+        }
+
+        return null;
+    }
+
     public Type DetermineDbContextType(IChain chain, IServiceContainer container)
     {
         if (chain is SagaChain saga)
@@ -308,7 +334,12 @@ internal class EFCorePersistenceFrameProvider : IPersistenceFrameProvider
             return DetermineDbContextType(saga.SagaType, container);
         }
 // START HERE. Look for any IStorageAction<T>, and use the T
-        var contextTypes = chain.ServiceDependencies(container, Type.EmptyTypes).Where(x => x.CanBeCastTo<DbContext>()).ToArray();
+        var contextTypes = chain.ServiceDependencies(container, Type.EmptyTypes)
+            .Select(x => ResolveToDbContextType(x, container))
+            .Where(x => x != null)
+            .Cast<Type>()
+            .Distinct()
+            .ToArray();
 
         if (contextTypes.Length == 0)
         {
